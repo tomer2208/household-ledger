@@ -84,7 +84,8 @@ export default function AddExpense() {
   const [day, setDay] = useState(linked ? ymd(linked) : todayYmd());
   const [details, setDetails] = useState(false);
   const [allEnvelopes, setAllEnvelopes] = useState(false);
-  const [nudge, setNudge] = useState(false);
+  // what's missing when a save was tried: the amount, or which envelope
+  const [nudge, setNudge] = useState<'amount' | 'envelope' | null>(null);
   // Name first: "Shufersal" brings back its envelope (and, from a repeat expense, its amount).
   // Opened with a name already (Duplicate, the Shortcut's deep link), it starts on the amount.
   const [startOnName] = useState(() => !(params.title || params.merchant));
@@ -117,8 +118,9 @@ export default function AddExpense() {
   const suggestion = useSuggestedCategory(categoryId ? '' : typedTitle).data;
   const envelopes = (cats.data ?? []).filter((x) => !x.archived_at && !x.hidden && x.kind === 'expense');
   const suggestedId = suggestion && envelopes.some((x) => x.id === suggestion.category_id) ? suggestion.category_id : null;
-  // Marked for "Save to …": the one picked, else the suggestion, else the first envelope.
-  const selected = categoryId ?? suggestedId ?? envelopes[0]?.id ?? null;
+  // Marked for "Save to …": the one picked, else the suggestion. Never the first envelope by
+  // default: a quick Save filed expenses under rent.
+  const selected = categoryId ?? suggestedId ?? null;
   // While the name is typed, the repeat expenses that match it stay one tap away.
   const typed = title.trim().toLocaleLowerCase();
   const matches = (templates.data ?? []).filter((tpl) => !typed || (tpl.title.toLocaleLowerCase().includes(typed) && tpl.title.toLocaleLowerCase() !== typed));
@@ -145,8 +147,12 @@ export default function AddExpense() {
 
   async function save(id: string | null = selected) {
     if (!minor) {
-      setNudge(true);
+      setNudge('amount');
       amountRef.current?.focus();
+      return;
+    }
+    if (!id) {
+      setNudge('envelope');
       return;
     }
     // a tap on an envelope saves too, so the same rule as the Save button: every payment at least 1 agora
@@ -223,9 +229,12 @@ export default function AddExpense() {
   // A tap on an envelope saves once there's an amount; without one it marks the envelope.
   function pick(cat: Category) {
     setCategoryId(cat.id);
-    if (minor) save(cat.id);
+    if (minor) {
+      setNudge(null);
+      save(cat.id);
+    }
     else {
-      setNudge(true);
+      setNudge('amount');
       amountRef.current?.focus();
     }
   }
@@ -233,7 +242,7 @@ export default function AddExpense() {
   // The phone's own number keyboard types the amount: digits and one point (a comma counts as
   // one), up to 7 whole digits and 2 after the point.
   function typeAmount(text: string) {
-    setNudge(false);
+    setNudge(null);
     const [whole = '', ...rest] = text.replace(/,/g, '.').replace(/[^0-9.]/g, '').split('.');
     const w = whole.replace(/^0+(?=\d)/, '').slice(0, 7);
     setAmount(rest.length ? `${w || '0'}.${rest.join('').slice(0, 2)}` : w);
@@ -255,7 +264,7 @@ export default function AddExpense() {
 
   const fx = currency === base ? effect(selected, minor) : null;
   const prompt = nudge
-    ? { text: t.add.amountFirst, color: c.close }
+    ? { text: nudge === 'amount' ? t.add.amountFirst : t.add.envelopeFirst, color: c.close }
     : fx && fx.after.state !== 'none'
       ? fx.after.state === 'over'
         ? { text: t.add.willGoOver(name(selected), money(-fx.after.left, base)), color: c.over }
@@ -264,6 +273,15 @@ export default function AddExpense() {
           : { text: t.add.willLeave(name(selected), money(fx.after.left, base)), color: c.text2 }
       : { text: t.add.prompt, color: c.text2 };
   const visible = allEnvelopes ? envelopes : envelopes.slice(0, FIRST);
+  const envelopeLabel = (cat: Category) => {
+    const o = thisMonth.get(cat.id);
+    const st = envelopeStatus(o?.cap, o?.spent ?? 0);
+    return st.state === 'over'
+      ? t.add.envelopeOverA11y(cat.name, money(-st.left, base))
+      : st.state === 'none'
+        ? cat.name
+        : t.add.envelopeA11y(cat.name, money(st.left, base));
+  };
   const canSave = !!minor && !!selected && !busy && (count === 1 || (minor ?? 0) >= count);
 
   return (
@@ -291,6 +309,8 @@ export default function AddExpense() {
             placeholderTextColor={c.text3 as string}
             accessibilityLabel={t.add.nameA11y}
             nativeID="title"
+            // no browser suggestions of earlier entries; the repeat expenses below do that job
+            autoComplete="off"
             maxLength={80}
             autoCorrect={false}
             returnKeyType="next"
@@ -370,7 +390,7 @@ export default function AddExpense() {
           </View>
         ) : null}
 
-        <View style={s.picks} accessibilityRole="radiogroup">
+        {keyboardFree ? null : <View style={s.picks} accessibilityRole="radiogroup">
           {visible.map((cat) => {
             const o = thisMonth.get(cat.id);
             const st = envelopeStatus(o?.cap, o?.spent ?? 0);
@@ -383,13 +403,7 @@ export default function AddExpense() {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 accessibilityHint={minor ? t.add.envelopeSaveHint : undefined}
-                accessibilityLabel={
-                  st.state === 'over'
-                    ? t.add.envelopeOverA11y(cat.name, money(-st.left, base))
-                    : st.state === 'none'
-                      ? cat.name
-                      : t.add.envelopeA11y(cat.name, money(st.left, base))
-                }
+                accessibilityLabel={envelopeLabel(cat)}
                 style={({ pressed }) => [
                   s.pick,
                   { backgroundColor: c.bg },
@@ -421,12 +435,51 @@ export default function AddExpense() {
               <Text style={[s.pickName, { color: c.text2 }]}>{t.add.moreEnvelopes}</Text>
             </Pressable>
           ) : null}
-        </View>
+        </View>}
         {!online ? <Text style={[s.hint, { color: c.text2 }]}>{t.add.offline}</Text> : null}
         <ErrorText error={add.error} />
       </ScrollView>
 
       <View style={[s.bottom, { borderTopColor: c.line }]}>
+        {/* While the keyboard is up it covers the grid, so the envelopes come up as one row
+            here, in the bar iOS keeps above the keyboard; a tap still saves. */}
+        {keyboardFree ? (
+          <ScrollView
+            horizontal
+            style={s.stripScroll}
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={s.strip}
+            accessibilityRole="radiogroup">
+            {/* the marked one first, so it shows without scrolling */}
+            {[...envelopes].sort((x, y) => Number(y.id === selected) - Number(x.id === selected)).map((cat) => {
+              const o = thisMonth.get(cat.id);
+              const st = envelopeStatus(o?.cap, o?.spent ?? 0);
+              const on = cat.id === selected;
+              return (
+                <Pressable
+                  key={cat.id}
+                  onPress={() => pick(cat)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityHint={minor ? t.add.envelopeSaveHint : undefined}
+                  accessibilityLabel={envelopeLabel(cat)}
+                  style={[s.stripItem, { backgroundColor: c.bg, borderColor: on ? c.action : 'transparent' }]}>
+                  <CategoryIcon symbol={cat.sf_symbol} categoryId={cat.id} size={20} />
+                  <View>
+                    <Text numberOfLines={1} style={[s.pickName, { color: c.text }]}>{cat.name}</Text>
+                    {st.state !== 'none' ? (
+                      <Text style={[s.pickLeft, { color: st.state === 'over' ? c.over : st.state === 'close' ? c.close : c.text2 }]}>
+                        {st.state === 'over' ? `+${money(-st.left, base)}` : money(st.left, base)}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
         <Pressable
           onPress={() => (online ? save() : saveDraft())}
           accessibilityRole="button"
@@ -436,7 +489,7 @@ export default function AddExpense() {
             { backgroundColor: (online ? canSave : !!minor) ? (pressed ? c.actionPressed : c.action) : c.disabledBg },
           ]}>
           <Text style={[s.saveText, { color: (online ? canSave : !!minor) ? c.onAction : c.disabledText }]} numberOfLines={1}>
-            {online ? (refund ? t.add.saveRefund : t.add.saveIn(name(selected))) : t.add.saveDraft}
+            {!online ? t.add.saveDraft : !selected ? t.add.pickEnvelope : refund ? t.add.saveRefund : t.add.saveIn(name(selected))}
           </Text>
         </Pressable>
       </View>
@@ -525,6 +578,10 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   more: { justifyContent: 'center', paddingTop: 6 },
+  strip: { gap: space[2], paddingHorizontal: space[4] },
+  // edge to edge, past the bar's own padding
+  stripScroll: { marginHorizontal: -space[4] },
+  stripItem: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 52, paddingHorizontal: 12, borderRadius: radius.tile, borderWidth: 2 },
   flap: { position: 'absolute', top: 0, start: 0, end: 0 },
   pickName: { ...type.caption, fontWeight: '600', textAlign: 'center' },
   // 12 is the smallest text in the app; 11 was hard to read at a glance in a shop

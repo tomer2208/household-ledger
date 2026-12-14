@@ -283,6 +283,8 @@ export const he: Dict = {
     offline: 'אין חיבור. הטיוטה נשמרת בטלפון עד שמשמרים אותה.',
     prompt: 'מקלידים סכום, ובוחרים מעטפה',
     amountFirst: 'קודם סכום, ואז המעטפה',
+    pickEnvelope: 'בוחרים מעטפה',
+    envelopeFirst: 'לאיזו מעטפה? הקשה על מעטפה שומרת',
     saveIn: (name: string) => `שמירה ${pre('ב', name)}`,
     moreDetails: 'עוד פרטים',
     moreEnvelopes: 'עוד',

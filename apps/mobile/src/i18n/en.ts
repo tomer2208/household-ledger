@@ -278,6 +278,8 @@ export const en = {
     // S1 (direction D): amount on our own keypad, a tap on an envelope saves.
     prompt: 'Type an amount, then tap an envelope',
     amountFirst: 'Amount first, then the envelope',
+    pickEnvelope: 'Pick an envelope',
+    envelopeFirst: 'Which envelope? A tap on one saves',
     saveIn: (name: string) => `Save to ${name}`,
     moreDetails: 'More details',
     moreEnvelopes: 'More',

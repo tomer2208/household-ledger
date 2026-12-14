@@ -16,7 +16,8 @@ test('add an expense to an envelope', async ({ page, t, lang }) => {
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: loose(t.add.amount) })).toBeFocused();
   await page.keyboard.type('120');
-  await expect(page.getByRole('button', { name: loose(t.add.saveIn(cat.name)) })).toBeVisible();
+  // no envelope is marked by default: Save asks for one
+  await expect(page.getByRole('button', { name: t.add.pickEnvelope })).toBeVisible();
   // tapping the envelope files the expense there
   await page.getByRole('radio', { name: loose(t.add.envelopeA11y(cat.name, formatMoney(100000, 'ILS'))) }).click();
 
