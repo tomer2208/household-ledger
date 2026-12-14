@@ -47,6 +47,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return; // Supabase, fonts: straight to the network
   // The open app asks for the latest build id (T15); never answer that from a cache.
   if (url.pathname === '/version.json') return;
+  // Downloads go straight to the network: on iOS, Safari stalls at "Zero KB of ?" on a download
+  // answered by a service worker, which kept the FinPace Shortcut from installing.
+  if (url.pathname.endsWith('.shortcut')) return;
 
   // Pages: network first so a new deploy shows up at once; the cached shell when offline.
   // Every route is the same single-page shell.
@@ -54,7 +57,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) caches.open(CACHE).then((c) => c.put('/', res.clone()));
+          // only a page is the shell: a file opened as a page must not replace it
+          if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('/', copy));
+          }
           return res;
         })
         .catch(async () => (await caches.match('/')) ?? Response.error()),
