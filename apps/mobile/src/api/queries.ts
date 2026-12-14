@@ -26,6 +26,7 @@ import { batchChanges, keysFor, SYNC_TABLES, type SyncTable } from '@/lib/cache-
 import { monthOfInstant } from '@/lib/dates';
 import { lang, type Lang } from '@/lib/i18n';
 import { applyTxChange, findTx, holdTxCaches, restoreTxCaches, type Snapshot } from '@/lib/optimistic';
+import type { HistoryRow } from '@/lib/history';
 import type { ServerFilter } from '@/lib/search-filter';
 import { rpc, supabase } from '@/lib/supabase';
 
@@ -693,6 +694,24 @@ export const useAddSavingsEntry = () =>
   );
 
 // P1-11: a category's spend and budget for the last `months` budget months, oldest first.
+// P1-18: what each envelope took in the months a new budget learns from (lib/history.ts).
+export function useBudgetHistory(months: string[]) {
+  return useQuery({
+    queryKey: [HH, 'history', months.join(',')],
+    enabled: months.length > 0,
+    queryFn: async () =>
+      (await must(
+        supabase
+          .from('transactions')
+          .select('category_id,budget_month,amount_base_minor,recurring_rule_id')
+          .in('budget_month', months)
+          .is('deleted_at', null)
+          .neq('status', 'pending_review')
+          .limit(5000),
+      )) as HistoryRow[],
+  });
+}
+
 export function useCategoryTrend(categoryId: string | undefined, months = 6) {
   return useQuery({
     queryKey: [HH, 'trend', categoryId, months],

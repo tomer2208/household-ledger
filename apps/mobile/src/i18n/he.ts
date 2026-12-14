@@ -166,6 +166,10 @@ export const he: Dict = {
     fixed: (amount: string) => `הוצאות קבועות: ${amount} לחודש`,
     belowFixed: (amount: string) => `פחות מההוצאות הקבועות (${amount} לחודש)`,
     useFixed: (amount: string) => `לקבוע ${amount}`,
+    history: (last: string, avg: string, fixed: string | null) => `חודש שעבר ${last} · בממוצע ${avg}${fixed ? ` · קבועות ${fixed}` : ''}`,
+    suggest: (amount: string) => `הצעה לפי החודשים הקודמים: ${amount}`,
+    acceptAll: 'לקבל את כל ההצעות',
+    acceptAllHint: (n: number) => `${n} מעטפות יקבלו תקציב לפי מה שהוצאתם בחודשים הקודמים, כולל ההוצאות הקבועות. אפשר לשנות כל אחת לפני השמירה.`,
     lastMonth: (amount: string) => `בחודש שעבר: ${amount}`,
     open: 'עדכון תקציבים',
   },
@@ -934,6 +938,14 @@ export const he: Dict = {
   update: {
     title: 'יש גרסה חדשה',
     action: 'רענון',
+  },
+  monthReview: {
+    title: (month: string) => `${month} נסגר`,
+    under: (left: string, cap: string) => `נשארו ${left} מתוך תקציב של ${cap}, והם עברו לחיסכון`,
+    over: (by: string, cap: string) => `חריגה של ${by} מעבר לתקציב של ${cap}`,
+    wentOver: (list: string) => `חרגו: ${list}`,
+    toSpare: (list: string) => `נשאר הרבה: ${list}`,
+    adjust: (month: string) => `להתאים את התקציבים ל${month}`,
   },
   banner: {
     silentTitle: (device: string, days: number) => `${device} לא רשם קנייה כבר ${days} ימים`,

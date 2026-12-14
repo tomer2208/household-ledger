@@ -2,12 +2,14 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useCategories, useOverview, useRecurring, useSetBudgetsBulk } from '@/api/queries';
+import { useBudgetHistory, useCategories, useHousehold, useOverview, useRecurring, useSetBudgetsBulk } from '@/api/queries';
 import { money } from '@/components/money-text';
 import { useToast } from '@/components/toast';
 import { Button, CategoryIcon, ErrorText, Screen } from '@/components/ui';
 import { Pressable } from '@/components/pressable';
 import { fixedPerMonth, incomePlan } from '@/lib/budget';
+import { monthOfInstant } from '@/lib/dates';
+import { envelopeHistory, historyMonths } from '@/lib/history';
 import { isRTL, t } from '@/lib/i18n';
 import { minorToInput, parseMoneyInput } from '@/lib/money';
 import { tokens, useColors } from '@/lib/theme';
@@ -17,7 +19,9 @@ import { goBack } from '@/lib/nav';
 // envelope's budget on one screen, with the total against income as it's typed, saved in one
 // all-or-nothing call (set_budgets_bulk, migration 30). Empty means no budget. Each envelope with
 // recurring payments shows what they cost a month, warns when the budget is under it, and fills
-// it in with one tap.
+// it in with one tap. P1-18: each envelope also shows what it took last month and on average, and a
+// suggested budget from that (fixed payments as they are now + the usual other spending), one by
+// one or all at once.
 export default function BudgetsScreen() {
   const cats = useCategories();
   const overview = useOverview();
@@ -42,16 +46,39 @@ function Editor() {
   const plan = incomePlan(o.income, total);
   const cur = o.currency;
   const fixed = fixedPerMonth(useRecurring().data ?? [], cur);
+  const created = useHousehold().data?.household?.created_at;
+  const months = created ? historyMonths(o.month, monthOfInstant(new Date(created))) : [];
+  const past = useBudgetHistory(months);
+  const history = envelopeHistory(past.data ?? [], past.data ? months : [], fixed);
+  const typedOf = (id: string) => parsed.find((p) => p.id === id)?.minor ?? 0;
+  // the envelopes whose suggestion isn't what's typed
+  const differs = list.filter((x) => {
+    const sug = history.get(x.id)?.suggested;
+    return sug != null && sug !== typedOf(x.id);
+  });
+  const acceptAll = () =>
+    setValues((all) => ({
+      ...all,
+      ...Object.fromEntries(differs.map((x) => [x.id, minorToInput(history.get(x.id)!.suggested!)])),
+    }));
   const changed = parsed.some((p) => (p.minor ?? 0) !== (byId.get(p.id)?.base_cap ?? 0));
 
   return (
     <Screen>
       <Stack.Screen options={{ title: t.budgets.title, headerLargeTitle: false }} />
       <Text style={[s.lede, { color: c.text2 }]}>{t.budgets.lede}</Text>
+      {differs.length > 1 ? (
+        <View style={[s.suggestAll, { backgroundColor: c.surface }]}>
+          <Text style={[s.meta, { color: c.text2 }]}>{t.budgets.acceptAllHint(differs.length)}</Text>
+          <Button title={t.budgets.acceptAll} kind="plain" onPress={acceptAll} />
+        </View>
+      ) : null}
       <View style={[s.card, { backgroundColor: c.surface }]}>
         {list.map((cat, i) => {
           const spent = byId.get(cat.id)?.spent ?? 0;
-          const typed = parsed.find((p) => p.id === cat.id)?.minor ?? 0;
+          const typed = typedOf(cat.id);
+          const h = history.get(cat.id);
+          const sug = h?.suggested != null && h.suggested !== typed ? h.suggested : null;
           // the budget as typed is under what its fixed payments cost a month
           const short = !!fixed.get(cat.id) && typed < fixed.get(cat.id)!;
           return (
@@ -62,18 +89,26 @@ function Editor() {
                   {cat.name}
                 </Text>
                 {spent ? <Text style={[s.meta, { color: c.text2 }]}>{t.budget.spent(money(spent, cur))}</Text> : null}
-                {fixed.get(cat.id) ? (
+                {/* one line: last month, the average, and the fixed payments in it */}
+                {h?.last != null && (h.last > 0 || (h.avg ?? 0) > 0) ? (
+                  <Text style={[s.meta, { color: c.text2 }]}>
+                    {t.budgets.history(money(h.last, cur), money(h.avg ?? 0, cur), !short && fixed.get(cat.id) ? money(fixed.get(cat.id)!, cur) : null)}
+                  </Text>
+                ) : null}
+                {fixed.get(cat.id) && (short || h?.last == null || (h.last === 0 && (h.avg ?? 0) === 0)) ? (
                   <Text style={[s.meta, { color: short ? c.close : c.text2 }]}>
                     {short ? t.budgets.belowFixed(money(fixed.get(cat.id)!, cur)) : t.budgets.fixed(money(fixed.get(cat.id)!, cur))}
                   </Text>
                 ) : null}
-                {short ? (
+                {sug != null || short ? (
                   <Pressable
-                    onPress={() => setValues((all) => ({ ...all, [cat.id]: minorToInput(fixed.get(cat.id)!) }))}
+                    onPress={() => setValues((all) => ({ ...all, [cat.id]: minorToInput(sug ?? fixed.get(cat.id)!) }))}
                     accessibilityRole="button"
                     hitSlop={8}
                     style={s.use}>
-                    <Text style={[s.useText, { color: c.action }]}>{t.budgets.useFixed(money(fixed.get(cat.id)!, cur))}</Text>
+                    <Text style={[s.useText, { color: c.action }]}>
+                      {sug != null ? t.budgets.suggest(money(sug, cur)) : t.budgets.useFixed(money(fixed.get(cat.id)!, cur))}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -137,6 +172,7 @@ const s = StyleSheet.create({
   body: { flex: 1 },
   name: { ...type.body },
   meta: { ...type.caption },
+  suggestAll: { marginHorizontal: space[4], marginTop: space[3], borderRadius: radius.envelope, padding: space[4], gap: space[2] },
   use: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
   useText: { ...type.caption, fontWeight: '700' },
   input: { ...type.amount, fontSize: 18, width: 110, minHeight: 44, borderRadius: radius.tile, paddingHorizontal: space[3] },

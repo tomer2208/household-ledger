@@ -7,6 +7,7 @@ import type { Forecast, OverviewCategory } from '@/api/types';
 import { ADD_BUTTON_SPACE, AddButton } from '@/components/add-button';
 import { CaptureBanner } from '@/components/capture-banner';
 import { InstallBanner } from '@/components/install-banner';
+import { MonthReviewCard } from '@/components/month-review-card';
 import { MonthSwitcher } from '@/components/month-switcher';
 import { SetupCard } from '@/components/setup-card';
 import { OfflineBanner } from '@/components/offline-banner';
@@ -212,6 +213,7 @@ export default function OverviewScreen() {
               )}
             </View>
 
+            {!past ? <MonthReviewCard currency={cur} /> : null}
             {!past ? <InstallBanner /> : null}
             {!past ? <CaptureBanner /> : null}
             {!past ? <SetupCard /> : null}

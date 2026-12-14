@@ -8,7 +8,7 @@
 // sent by Realtime; their list counts expenses and names categories, so it follows those two.
 
 export const TABLE_KEYS = {
-  transactions: ['transactions', 'transaction', 'overview', 'pending', 'templates', 'suggest', 'capture_health', 'merchants', 'trend'],
+  transactions: ['transactions', 'transaction', 'overview', 'pending', 'templates', 'suggest', 'capture_health', 'merchants', 'trend', 'history'],
   categories: ['categories', 'overview', 'transactions', 'transaction', 'pending', 'recurring', 'templates', 'suggest', 'merchants', 'trend'],
   category_budgets: ['overview', 'trend'],
   household_income: ['overview'],

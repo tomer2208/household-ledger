@@ -158,6 +158,10 @@ export const en = {
     fixed: (amount: string) => `Fixed expenses: ${amount} a month`,
     belowFixed: (amount: string) => `Less than its fixed expenses (${amount} a month)`,
     useFixed: (amount: string) => `Set ${amount}`,
+    history: (last: string, avg: string, fixed: string | null) => `Last month ${last} · average ${avg}${fixed ? ` · fixed ${fixed}` : ''}`,
+    suggest: (amount: string) => `Suggested from past months: ${amount}`,
+    acceptAll: 'Use all suggestions',
+    acceptAllHint: (n: number) => `${n} envelopes get a budget from what you spent in past months, fixed expenses included. You can change any of them before saving.`,
     lastMonth: (amount: string) => `Last month: ${amount}`,
     open: 'Update budgets',
   },
@@ -936,6 +940,14 @@ export const en = {
   update: {
     title: 'A new version is ready',
     action: 'Refresh',
+  },
+  monthReview: {
+    title: (month: string) => `${month} is closed`,
+    under: (left: string, cap: string) => `${left} of a ${cap} budget was left, and went to savings`,
+    over: (by: string, cap: string) => `${by} over a ${cap} budget`,
+    wentOver: (list: string) => `Went over: ${list}`,
+    toSpare: (list: string) => `Money to spare: ${list}`,
+    adjust: (month: string) => `Adjust budgets for ${month}`,
   },
   banner: {
     silentTitle: (device: string, days: number) => `${device} hasn’t logged a purchase in ${days} days`,
