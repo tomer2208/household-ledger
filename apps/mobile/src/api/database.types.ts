@@ -730,6 +730,9 @@ isOneToOne: false
 "review_transaction":
 { Args: { "p_category_name": string,"p_new_category_name": string,"p_title": string,"p_transaction_id": string }; Returns: Json
                            },
+"restore_device":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
 "revoke_device_token":
 { Args: { "p_id": string }; Returns: undefined
                            },

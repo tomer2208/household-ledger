@@ -106,7 +106,7 @@ function Intro({ onNext }: { onNext: () => void }) {
 function KeyStep({ onNext }: { onNext: () => void }) {
   const key = useHouseholdKey();
   const create = useCreateHouseholdKey();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const existing = key.data?.key ?? null;
   // a key made before members could copy it has no readable copy
   const stale = !!key.data && !existing;
@@ -114,7 +114,7 @@ function KeyStep({ onNext }: { onNext: () => void }) {
   async function copy() {
     const value = existing ?? (await create.mutateAsync());
     await Clipboard.setStringAsync(value);
-    setCopied(true);
+    setCopied(value);
     key.refetch();
   }
 
@@ -127,6 +127,7 @@ function KeyStep({ onNext }: { onNext: () => void }) {
         loading={create.isPending || key.isPending}
       />
       {copied ? <Status ok text={t.connect.copied} /> : null}
+      {copied ? <Text {...appDirText()} style={s.small}>{t.connect.copiedTail(copied.slice(-4))}</Text> : null}
       <ErrorText error={create.error} />
       <Button title={t.connect.next} kind="plain" disabled={!copied} onPress={onNext} />
     </Card>

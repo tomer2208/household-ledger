@@ -682,6 +682,9 @@ export const useAssignDevice = () =>
 export const useRevokeDevice = () =>
   useHHMutation((id: string) => must(rpc('revoke_device_token', { p_id: id })), ['device_tokens']);
 
+export const useRestoreDevice = () =>
+  useHHMutation((id: string) => must(rpc('restore_device', { p_id: id })), ['device_tokens']);
+
 export const useAddSavingsEntry = () =>
   useHHMutation(
     (v: { amountMinor: number; reason: string }) =>

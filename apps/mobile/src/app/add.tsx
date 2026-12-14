@@ -146,6 +146,7 @@ export default function AddExpense() {
   async function save(id: string | null = selected) {
     if (!minor) {
       setNudge(true);
+      amountRef.current?.focus();
       return;
     }
     // a tap on an envelope saves too, so the same rule as the Save button: every payment at least 1 agora
@@ -223,7 +224,10 @@ export default function AddExpense() {
   function pick(cat: Category) {
     setCategoryId(cat.id);
     if (minor) save(cat.id);
-    else setNudge(true);
+    else {
+      setNudge(true);
+      amountRef.current?.focus();
+    }
   }
 
   // The phone's own number keyboard types the amount: digits and one point (a comma counts as
@@ -332,7 +336,7 @@ export default function AddExpense() {
             placeholder="0"
             placeholderTextColor={c.text3 as string}
             onSubmitEditing={() => save()}
-            accessibilityLabel={refund ? t.add.refundAmount : t.add.amount}
+            accessibilityLabel={`${refund ? t.add.refundAmount : t.add.amount} (${currency === 'ILS' ? '₪' : currency})`}
             nativeID="amount"
             style={[s.amount, s.amountInput, { color: refund ? c.positive : c.text, fontSize: amountSize, lineHeight: amountSize + 4 }]}
           />
@@ -378,6 +382,7 @@ export default function AddExpense() {
                 onPress={() => pick(cat)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
+                accessibilityHint={minor ? t.add.envelopeSaveHint : undefined}
                 accessibilityLabel={
                   st.state === 'over'
                     ? t.add.envelopeOverA11y(cat.name, money(-st.left, base))
@@ -395,7 +400,7 @@ export default function AddExpense() {
                   <Polygon points="0,0 100,0 50,10" fill={look.base} />
                 </Svg>
                 <CategoryIcon symbol={cat.sf_symbol} categoryId={cat.id} size={26} />
-                <Text numberOfLines={1} style={[s.pickName, { color: c.text }]}>
+                <Text numberOfLines={2} style={[s.pickName, { color: c.text }]}>
                   {cat.name}
                 </Text>
                 {st.state !== 'none' ? (
@@ -407,7 +412,11 @@ export default function AddExpense() {
             );
           })}
           {!allEnvelopes && envelopes.length > FIRST ? (
-            <Pressable onPress={() => setAllEnvelopes(true)} accessibilityRole="button" style={[s.pick, s.more, { backgroundColor: c.fill }]}>
+            <Pressable
+              onPress={() => setAllEnvelopes(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t.add.moreEnvelopesA11y(envelopes.length - FIRST)}
+              style={[s.pick, s.more, { backgroundColor: c.fill }]}>
               <Icon name="ellipsis" size={20} color={c.text2} />
               <Text style={[s.pickName, { color: c.text2 }]}>{t.add.moreEnvelopes}</Text>
             </Pressable>
@@ -517,8 +526,9 @@ const s = StyleSheet.create({
   },
   more: { justifyContent: 'center', paddingTop: 6 },
   flap: { position: 'absolute', top: 0, start: 0, end: 0 },
-  pickName: { ...type.caption, fontWeight: '600' },
-  pickLeft: { ...type.caption, ...moneyText, fontSize: 11, lineHeight: 14 },
+  pickName: { ...type.caption, fontWeight: '600', textAlign: 'center' },
+  // 12 is the smallest text in the app; 11 was hard to read at a glance in a shop
+  pickLeft: { ...type.caption, ...moneyText, fontSize: 12, lineHeight: 15 },
   bottom: { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[6], gap: space[2], borderTopWidth: StyleSheet.hairlineWidth },
   // Q2: on a tablet or a computer the pad stays phone-sized, centred.
   column: { flex: 1, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },

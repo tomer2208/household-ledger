@@ -3,7 +3,7 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { useAssignDevice, useCaptureHealth, useCreateHouseholdKey, useDevices, useHousehold, useHouseholdKey, useRevokeDevice } from '@/api/queries';
+import { useAssignDevice, useCaptureHealth, useCreateHouseholdKey, useDevices, useHousehold, useHouseholdKey, useRestoreDevice, useRevokeDevice } from '@/api/queries';
 import { AutomationGuide, GuideStep } from '@/components/automation-guide';
 import { silentDays } from '@/components/capture-banner';
 import { Badge, Button, ErrorText, Row, Screen, Section } from '@/components/ui';
@@ -28,6 +28,7 @@ export default function DevicesScreen() {
   const createKey = useCreateHouseholdKey();
   const assign = useAssignDevice();
   const revoke = useRevokeDevice();
+  const restore = useRestoreDevice();
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const members = hh.data?.members ?? [];
@@ -47,6 +48,10 @@ export default function DevicesScreen() {
     if (key.data && !(await confirm(t.devices.replaceTitle, t.devices.replaceBody, t.devices.replace))) return;
     setNewKey(await createKey.mutateAsync());
     key.refetch();
+  }
+
+  async function confirmRestore(id: string, name: string) {
+    if (await confirm(t.devices.restoreTitle(name), t.devices.restoreBody, t.devices.restore)) restore.mutate(id);
   }
 
   async function confirmRevoke(id: string, name: string) {
@@ -108,7 +113,11 @@ export default function DevicesScreen() {
         <Section title={t.devices.keyTitle} footer={t.devices.keyFooter}>
           {key.data ? (
             <Row
-              title={t.devices.keyMade(shortDate(key.data.created_at))}
+              title={
+                key.data.key
+                  ? `${t.devices.keyMade(shortDate(key.data.created_at))} · ${t.devices.keyEnds(key.data.key.slice(-4))}`
+                  : t.devices.keyMade(shortDate(key.data.created_at))
+              }
               subtitle={key.data.last_used_at ? t.devices.keyUsed(shortDate(key.data.last_used_at)) : t.devices.keyNeverUsed}
             />
           ) : null}
@@ -121,7 +130,7 @@ export default function DevicesScreen() {
           />
         </Section>
       )}
-      <ErrorText error={createKey.error ?? assign.error ?? revoke.error} />
+      <ErrorText error={createKey.error ?? assign.error ?? revoke.error ?? restore.error} />
 
       {/* The FinPace Shortcut is built in code (shortcuts/build_finpace.py) and served with the app;
           on install, iOS asks for the household key. */}
@@ -152,7 +161,8 @@ export default function DevicesScreen() {
                   ? t.devices.revoked(shortDate(d.revoked_at))
                   : `${d.user_id ? (names.get(d.user_id) ?? '') : t.devices.noOwner} · ${d.last_used_at ? t.devices.lastUsed(shortDate(d.last_used_at)) : t.devices.neverUsed}`
               }
-              value={d.revoked_at ? undefined : t.devices.revoke}
+              // an iPhone that came in with the household key can come back; an old token can't
+              value={d.revoked_at ? (d.device_name ? t.devices.restore : undefined) : t.devices.revoke}
               right={
                 health.get(d.id)?.status === 'silent' ? (
                   <Badge text={t.devices.silent(silentDays(health.get(d.id)!))} color={c.orange} />
@@ -160,7 +170,11 @@ export default function DevicesScreen() {
                   <Badge text={t.devices.noPurchases} color={c.orange} />
                 ) : undefined
               }
-              onPress={d.revoked_at ? undefined : () => confirmRevoke(d.id, d.label)}
+              onPress={
+                d.revoked_at
+                  ? d.device_name ? () => confirmRestore(d.id, d.label) : undefined
+                  : () => confirmRevoke(d.id, d.label)
+              }
               chevron={false}
               titleStyle={d.revoked_at ? { color: c.secondaryLabel as string } : undefined}
               last={i === list.length - 1}

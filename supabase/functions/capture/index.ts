@@ -14,6 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseAmount } from "./amount.ts";
 import { classify } from "./classify.ts";
+import { extractToken, keyTail } from "./token.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -47,10 +48,6 @@ const json = (body: unknown, status = 200) =>
 
 // What the notification says when something goes wrong; the purchase can always be added by hand.
 const ERRORS = {
-  unauthorized: {
-    en: "FinPace: the key isn't valid. Replace it in the app (Settings → Shortcut & Devices) and put the new one in the Shortcut.",
-    he: "FinPace: המפתח לא תקין. מחליפים אותו באפליקציה (הגדרות ← שורטקאט ומכשירים) ושמים את החדש בשורטקאט.",
-  },
   missing_merchant: {
     en: "FinPace didn't get the place of this purchase. Check the automation's Dictionary has merchant, then add this one in the app.",
     he: "FinPace לא קיבלה את שם המקום של הקנייה. כדאי לבדוק שיש merchant ב-Dictionary של האוטומציה, ולהוסיף את הקנייה באפליקציה.",
@@ -146,34 +143,82 @@ function parseOccurredAt(v: unknown): Date {
   return d;
 }
 
-// The token normally comes in the Authorization header. A Shortcut can also send it as a
-// "token" field in the JSON body, which is easier to get right when building it by hand.
-// Forgive a missing or lower-case "Bearer", and any spaces, line breaks or invisible
-// characters picked up when copying.
-async function authenticate(req: Request, body: Record<string, unknown> | null): Promise<Device | null> {
-  const clean = (v: unknown) =>
-    typeof v === "string" ? v.replace(/^\s*bearer/i, "").replace(/[\s\u200B-\u200F\u2060\uFEFF]/g, "") : "";
-  const token = [req.headers.get("authorization"), req.headers.get("x-device-token"), body?.token]
-    .map(clean)
-    .find((t) => t.length > 0) ?? "";
-  if (!/^hl_(dev|hh)_[0-9a-f]{48}$/.test(token)) {
+// Why a Shortcut was turned away. Each has its own notification, since "the key isn't valid"
+// alone left people guessing: an empty Shortcut, a pasted text that isn't a key, a key the app
+// has since replaced, an automation from before the household key, or an iPhone removed in the app.
+type Refusal =
+  | { reason: "no_key" | "not_a_key" | "old_device_token" }
+  | { reason: "replaced_key"; tail: string }
+  | { reason: "device_removed"; device: string };
+
+const REFUSALS = {
+  no_key: {
+    he: "FinPace: אין מפתח בשורטקאט. באפליקציה: הגדרות ← שורטקאט ומכשירים ← הגדרה מודרכת. מעתיקים את המפתח, מורידים את השורטקאט שוב, בוחרים \"החלפה\" ומדביקים.",
+    en: "FinPace: the Shortcut has no key. In the app: Settings → Shortcut & Devices → guided setup. Copy the key, get the Shortcut again, choose Replace and paste it.",
+  },
+  not_a_key: {
+    he: "FinPace: מה שהודבק בשורטקאט הוא לא מפתח הבית (הוא מתחיל ב-hl_hh_). באפליקציה: הגדרות ← שורטקאט ומכשירים ← הגדרה מודרכת. מעתיקים שוב, מורידים את השורטקאט, בוחרים \"החלפה\" ומדביקים.",
+    en: "FinPace: what's in the Shortcut isn't the household key (it starts with hl_hh_). In the app: Settings → Shortcut & Devices → guided setup. Copy it again, get the Shortcut, choose Replace and paste.",
+  },
+  replaced_key: {
+    he: (tail: string) => `FinPace: המפתח בשורטקאט (מסתיים ב-${tail}) כבר הוחלף באפליקציה. מעתיקים את המפתח הנוכחי (הגדרות ← שורטקאט ומכשירים ← הגדרה מודרכת), מורידים את השורטקאט שוב, בוחרים "החלפה" ומדביקים.`,
+    en: (tail: string) => `FinPace: the key in the Shortcut (ending ${tail}) was replaced in the app. Copy the current one (Settings → Shortcut & Devices → guided setup), get the Shortcut again, choose Replace and paste.`,
+  },
+  old_device_token: {
+    he: "FinPace: זו אוטומציה ישנה, מלפני מפתח הבית. בקיצורים ← אוטומציה מוחקים אותה (מחליקים שמאלה), ומשאירים רק את זו שמריצה את FinPace.",
+    en: "FinPace: this is an old automation, from before the household key. In Shortcuts → Automation, delete it (swipe left) and keep only the one that runs FinPace.",
+  },
+  device_removed: {
+    he: (device: string) => `FinPace: האייפון "${device}" הוסר מהבית באפליקציה, אז הקניות ממנו לא נרשמות. אפשר להחזיר אותו בהגדרות ← שורטקאט ומכשירים.`,
+    en: (device: string) => `FinPace: the iPhone "${device}" was removed from the household in the app, so its purchases aren't logged. Bring it back in Settings → Shortcut & Devices.`,
+  },
+} as const;
+
+// The key's owner isn't known yet, so this answers in both languages.
+function refuse(r: Refusal): Response {
+  const m = (lang: Lang) =>
+    r.reason === "replaced_key" ? REFUSALS.replaced_key[lang](r.tail)
+    : r.reason === "device_removed" ? REFUSALS.device_removed[lang](r.device)
+    : REFUSALS[r.reason][lang];
+  return json({ status: "error", error: "unauthorized", reason: r.reason, message: `${m("he")}\n\n${m("en")}` });
+}
+
+// The token comes as a "token" field in the JSON body (a header typed into Shortcuts arrived
+// empty), or in Authorization / X-Device-Token.
+async function authenticate(req: Request, body: Record<string, unknown> | null): Promise<Device | Refusal> {
+  const { token, found } = extractToken(body?.token, req.headers.get("authorization"), req.headers.get("x-device-token"));
+  if (!found) {
     // Shape only, never the value: enough to tell "nothing arrived" from "cut short".
     console.warn("CAPTURE_BAD_TOKEN_SHAPE", {
       length: token.length,
       prefix: token.slice(0, 7),
-      headers: [...req.headers.keys()].filter((k) => !k.startsWith("x-forwarded") && !k.startsWith("cf-")),
       body_keys: body ? Object.keys(body) : null,
     });
-    return null;
+    return { reason: token ? "not_a_key" : "no_key" };
   }
   // With the household key, the iPhone's name tells the household's phones apart.
   const device = typeof body?.device === "string" ? body.device : req.headers.get("x-device-name");
+  const hash = await sha256Hex(token);
+  const household = token.startsWith("hl_hh_");
   const { data, error } = await db.rpc("capture_auth", {
-    p_token_hash: await sha256Hex(token),
-    ...(token.startsWith("hl_hh_") ? { p_device_name: device ?? "" } : {}),
+    p_token_hash: hash,
+    ...(household ? { p_device_name: device ?? "" } : {}),
   });
   if (error) throw error;
-  return (data as Device[] | null)?.[0] ?? null;
+  const dev = (data as Device[] | null)?.[0];
+  if (dev) return dev;
+
+  // Turned away: say why.
+  if (!household) {
+    console.warn("CAPTURE_REFUSED", { reason: "old_device_token" });
+    return { reason: "old_device_token" };
+  }
+  const { data: key } = await db.from("household_capture_keys").select("household_id").eq("token_hash", hash).maybeSingle();
+  const refusal: Refusal = key
+    ? { reason: "device_removed", device: (device ?? "").trim().slice(0, 60) || "iPhone" }
+    : { reason: "replaced_key", tail: keyTail(token) };
+  console.warn("CAPTURE_REFUSED", { reason: refusal.reason });
+  return refusal;
 }
 
 function walletFields(w: unknown): Record<string, unknown> {
@@ -390,7 +435,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => null);
     const dev = await authenticate(req, body);
-    if (!dev) return fail("unauthorized", null);
+    if ("reason" in dev) return refuse(dev);
     const [perDevice, perHousehold] = await Promise.all([
       db.rpc("rate_hit", { p_key: `capture:dev:${dev.device_id}`, p_window_seconds: 60, p_max: LIMITS.devicePerMinute }),
       db.rpc("rate_hit", { p_key: `capture:hh:${dev.household_id}`, p_window_seconds: 86400, p_max: LIMITS.householdPerDay }),
