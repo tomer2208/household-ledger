@@ -10,6 +10,11 @@ test('add an expense to an envelope', async ({ page, t, lang }) => {
 
   await page.getByRole('button', { name: t.add.addExpense }).first().click();
   await expect(page.getByRole('heading', { name: t.add.addExpense })).toBeVisible();
+  // the sheet opens on the name; Return moves on to the amount
+  await expect(page.getByRole('textbox', { name: t.add.nameA11y })).toBeFocused();
+  await page.keyboard.type('E2E Coffee');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: loose(t.add.amount) })).toBeFocused();
   await page.keyboard.type('120');
   await expect(page.getByRole('button', { name: loose(t.add.saveIn(cat.name)) })).toBeVisible();
   // tapping the envelope files the expense there
@@ -19,6 +24,6 @@ test('add an expense to an envelope', async ({ page, t, lang }) => {
   await expect(page.getByText(loose(t.add.saved(formatMoney(12000, 'ILS'), cat.name)))).toBeVisible();
   await expect(page.getByRole('button', { name: loose(t.envelope.a11y(cat.name, 'ok', formatMoney(88000, 'ILS'), formatMoney(100000, 'ILS'))) })).toBeVisible();
   await page.goto('/transactions');
-  await expect(page.getByText(cat.name).first()).toBeVisible();
+  await expect(page.getByText('E2E Coffee').first()).toBeVisible();
   await expect(page.getByText(loose(formatMoney(12000, 'ILS'))).first()).toBeVisible();
 });
