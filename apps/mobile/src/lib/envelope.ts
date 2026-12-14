@@ -34,3 +34,28 @@ export function runsOutOn(cap: number | null | undefined, spent: number, day: nu
 export function wholeUnits(minor: number) {
   return minor >= 0 ? Math.floor(minor / 100) * 100 : -Math.ceil(-minor / 100) * 100;
 }
+
+// What periodic bills do to an envelope this month, for one line on its card: part of the budget
+// set aside for bills still to come (with the budget it came out of and the first due month), or
+// money saved up for bills due now coming back in. Without it, "₪0 of ₪97" read as if the
+// budget were ₪97.
+export type FundNote =
+  | { kind: 'aside'; amount: number; budget: number; due: string }
+  | { kind: 'released'; amount: number };
+
+export function fundNote(c: {
+  base_cap: number | null;
+  carry: number;
+  reserve: number;
+  funds: { reserve: number; due_month: string | null }[];
+}): FundNote | null {
+  if (c.reserve < 0) {
+    const due = c.funds
+      .filter((f) => f.reserve < 0 && f.due_month)
+      .map((f) => f.due_month!)
+      .sort()[0];
+    return due ? { kind: 'aside', amount: -c.reserve, budget: (c.base_cap ?? 0) + c.carry, due } : null;
+  }
+  if (c.reserve > 0) return { kind: 'released', amount: c.reserve };
+  return null;
+}

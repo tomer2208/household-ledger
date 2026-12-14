@@ -155,6 +155,9 @@ export const en = {
     total: (sum: string) => `Budgets total ${sum}`,
     save: 'Save the budgets',
     saved: 'Budgets saved',
+    fixed: (amount: string) => `Fixed expenses: ${amount} a month`,
+    belowFixed: (amount: string) => `Less than its fixed expenses (${amount} a month)`,
+    useFixed: (amount: string) => `Set ${amount}`,
     lastMonth: (amount: string) => `Last month: ${amount}`,
     open: 'Update budgets',
   },
@@ -163,6 +166,8 @@ export const en = {
     close: (amount: string) => `Only ${amount} left`,
     over: (amount: string) => `${amount} over`,
     of: (spent: string, cap: string) => `${spent} of ${cap}`,
+    setAsideFor: (amount: string, budget: string, month: string) => `${amount} of ${budget} set aside for ${month}'s bills`,
+    savedUpIn: (amount: string) => `Includes ${amount} saved up for this month's bills`,
     runsOut: (day: number) => `At this rate it runs out on the ${day}${day % 100 >= 11 && day % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th'}`,
     a11y: (name: string, state: 'ok' | 'close' | 'over', amount: string, cap: string) =>
       state === 'over' ? `${name}, over budget by ${amount}, budget ${cap}` : state === 'close' ? `${name}, close to the limit, ${amount} left of ${cap}` : `${name}, ${amount} left of ${cap}`,

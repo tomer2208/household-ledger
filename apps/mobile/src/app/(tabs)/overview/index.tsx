@@ -21,7 +21,7 @@ import { daysToGo, forecastSummary, type ForecastSummary, incomePlan, perDay } f
 import { useCategoryActions } from '@/lib/category-actions';
 import { lookOf } from '@/lib/category-look';
 import { currentMonth, monthDay, monthLabel, monthOfInstant } from '@/lib/dates';
-import { envelopeStatus, runsOutOn } from '@/lib/envelope';
+import { envelopeStatus, fundNote, runsOutOn } from '@/lib/envelope';
 import { t } from '@/lib/i18n';
 import { primeKeyboard } from '@/lib/keyboard';
 import { budgetTone, moneyText, tokens, useColors } from '@/lib/theme';
@@ -73,6 +73,14 @@ export default function OverviewScreen() {
   };
   const envelopeFor = (cat: OverviewCategory, cap: number | null) => {
     const out = past ? null : runsOutOn(cap, cat.spent, today.day, today.days);
+    // P1-16: what periodic bills took out of this month's budget, or gave back, said on the card
+    const note = fundNote(cat);
+    const fund =
+      note?.kind === 'aside'
+        ? t.envelope.setAsideFor(money(note.amount, cur), money(note.budget, cur), monthLabel(note.due))
+        : note?.kind === 'released'
+          ? t.envelope.savedUpIn(money(note.amount, cur))
+          : null;
     return (
       <Envelope
         key={cat.id}
@@ -83,7 +91,7 @@ export default function OverviewScreen() {
         cap={cap}
         spent={cat.spent}
         currency={cur}
-        hint={out ? t.envelope.runsOut(out) : null}
+        hint={[fund, out ? t.envelope.runsOut(out) : null].filter(Boolean).join('\n') || null}
         onPress={() => (o ? openExpenses(cat.id) : undefined)}
         pressHint={t.envelope.openExpenses}
         onLongPress={past ? undefined : () => setMenuFor(cat)}

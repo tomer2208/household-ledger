@@ -145,3 +145,28 @@ export function headingToSavings(
   }
   return o.net + (o.unassigned ?? 0) - carried;
 }
+
+// What an envelope's fixed expenses cost a month on average: each active recurring payment in
+// the household's currency, divided over its period (₪1,505 every two months is ₪753 a month),
+// rounded up to whole shekels. A budget under this runs short every month, so the Budgets screen
+// shows it next to the field.
+export function fixedPerMonth(
+  rules: {
+    category_id: string;
+    amount_minor: number;
+    currency: string;
+    interval_months: number;
+    paused: boolean;
+    next_run_date: string | null;
+    end_date: string | null;
+  }[],
+  base: string,
+): Map<string, number> {
+  const sums = new Map<string, number>();
+  for (const r of rules) {
+    if (r.paused || !r.next_run_date || r.currency !== base) continue;
+    if (r.end_date && r.next_run_date > r.end_date) continue;
+    sums.set(r.category_id, (sums.get(r.category_id) ?? 0) + r.amount_minor / Math.max(1, r.interval_months));
+  }
+  return new Map([...sums].map(([id, v]) => [id, Math.ceil(v / 100) * 100]));
+}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { budgetStatus, forecastSummary, headingToSavings, trendSummary, incomePlan, perDay, shortOfTarget, suggestBudgets, SUGGESTED_SHARE_PCT } from './budget';
+import { budgetStatus, fixedPerMonth, forecastSummary, headingToSavings, trendSummary, incomePlan, perDay, shortOfTarget, suggestBudgets, SUGGESTED_SHARE_PCT } from './budget';
 
 test('budgetStatus: left, over, no budget', () => {
   assert.deepEqual(budgetStatus(200000, 138000), { kind: 'left', spent: 138000, cap: 200000, amount: 62000, pct: 69 });
@@ -92,4 +92,25 @@ test('headingToSavings: a rollover category keeps its remainder; an overspend ca
   assert.equal(headingToSavings(o, (id) => id !== 'f'), 890000 - 60000);
   // nothing rolls over: the same as before P1-14
   assert.equal(headingToSavings({ ...o, categories: o.categories.map((c) => ({ ...c, rollover: false })) }, () => true), 890000);
+});
+
+test('fixedPerMonth: active payments in the base currency, spread over their period, whole shekels', () => {
+  const rule = (category_id: string, amount_minor: number, interval_months = 1, more: Record<string, unknown> = {}) => ({
+    category_id, amount_minor, currency: 'ILS', interval_months, paused: false, next_run_date: '2027-02-10', end_date: null, ...more,
+  });
+  const m = fixedPerMonth(
+    [
+      rule('bills', 90000, 2),
+      rule('bills', 52000, 2),
+      rule('bills', 8500, 2),
+      rule('subs', 5500),
+      rule('subs', 9900, 1, { paused: true }),
+      rule('subs', 1000, 1, { currency: 'USD' }),
+      rule('subs', 2000, 1, { end_date: '2027-01-31' }),
+    ],
+    'ILS',
+  );
+  assert.equal(m.get('bills'), 75300);
+  assert.equal(m.get('subs'), 5500);
+  assert.equal(m.get('none'), undefined);
 });

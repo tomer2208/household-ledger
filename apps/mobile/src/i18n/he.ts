@@ -163,6 +163,9 @@ export const he: Dict = {
     total: (sum: string) => `סך התקציבים ${sum}`,
     save: 'שמירת התקציבים',
     saved: 'התקציבים נשמרו',
+    fixed: (amount: string) => `הוצאות קבועות: ${amount} לחודש`,
+    belowFixed: (amount: string) => `פחות מההוצאות הקבועות (${amount} לחודש)`,
+    useFixed: (amount: string) => `לקבוע ${amount}`,
     lastMonth: (amount: string) => `בחודש שעבר: ${amount}`,
     open: 'עדכון תקציבים',
   },
@@ -171,6 +174,8 @@ export const he: Dict = {
     close: (amount: string) => `נשארו רק ${amount}`,
     over: (amount: string) => `עברתם ב-${amount}`,
     of: (spent: string, cap: string) => `${spent} מתוך ${cap}`,
+    setAsideFor: (amount: string, budget: string, month: string) => `${amount} מתוך ${budget} נשמרו לתשלומים של ${month}`,
+    savedUpIn: (amount: string) => `כולל ${amount} שנצברו לתשלומים של החודש`,
     runsOut: (day: number) => `בקצב הזה ייגמר ב-${day} לחודש`,
     a11y: (name: string, state: 'ok' | 'close' | 'over', amount: string, cap: string) =>
       state === 'over' ? `${name}, עברתם את התקציב ב-${amount}, תקציב ${cap}` : state === 'close' ? `${name}, קרוב לגבול, נשארו ${amount} מתוך ${cap}` : `${name}, נשארו ${amount} מתוך ${cap}`,

@@ -2,11 +2,12 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useCategories, useOverview, useSetBudgetsBulk } from '@/api/queries';
+import { useCategories, useOverview, useRecurring, useSetBudgetsBulk } from '@/api/queries';
 import { money } from '@/components/money-text';
 import { useToast } from '@/components/toast';
 import { Button, CategoryIcon, ErrorText, Screen } from '@/components/ui';
-import { incomePlan } from '@/lib/budget';
+import { Pressable } from '@/components/pressable';
+import { fixedPerMonth, incomePlan } from '@/lib/budget';
 import { isRTL, t } from '@/lib/i18n';
 import { minorToInput, parseMoneyInput } from '@/lib/money';
 import { tokens, useColors } from '@/lib/theme';
@@ -14,7 +15,9 @@ import { goBack } from '@/lib/nav';
 
 // P3 (D3: five budgets used to cost twenty taps and ten scrolls; D4: YNAB's assign-all): every
 // envelope's budget on one screen, with the total against income as it's typed, saved in one
-// all-or-nothing call (set_budgets_bulk, migration 30). Empty means no budget.
+// all-or-nothing call (set_budgets_bulk, migration 30). Empty means no budget. Each envelope with
+// recurring payments shows what they cost a month, warns when the budget is under it, and fills
+// it in with one tap.
 export default function BudgetsScreen() {
   const cats = useCategories();
   const overview = useOverview();
@@ -38,6 +41,7 @@ function Editor() {
   const total = parsed.reduce((a, p) => a + (p.minor ?? 0), 0);
   const plan = incomePlan(o.income, total);
   const cur = o.currency;
+  const fixed = fixedPerMonth(useRecurring().data ?? [], cur);
   const changed = parsed.some((p) => (p.minor ?? 0) !== (byId.get(p.id)?.base_cap ?? 0));
 
   return (
@@ -47,6 +51,9 @@ function Editor() {
       <View style={[s.card, { backgroundColor: c.surface }]}>
         {list.map((cat, i) => {
           const spent = byId.get(cat.id)?.spent ?? 0;
+          const typed = parsed.find((p) => p.id === cat.id)?.minor ?? 0;
+          // the budget as typed is under what its fixed payments cost a month
+          const short = !!fixed.get(cat.id) && typed < fixed.get(cat.id)!;
           return (
             <View key={cat.id} style={[s.row, i < list.length - 1 && { borderBottomColor: c.line, borderBottomWidth: StyleSheet.hairlineWidth }]}>
               <CategoryIcon symbol={cat.sf_symbol} categoryId={cat.id} />
@@ -55,6 +62,20 @@ function Editor() {
                   {cat.name}
                 </Text>
                 {spent ? <Text style={[s.meta, { color: c.text2 }]}>{t.budget.spent(money(spent, cur))}</Text> : null}
+                {fixed.get(cat.id) ? (
+                  <Text style={[s.meta, { color: short ? c.close : c.text2 }]}>
+                    {short ? t.budgets.belowFixed(money(fixed.get(cat.id)!, cur)) : t.budgets.fixed(money(fixed.get(cat.id)!, cur))}
+                  </Text>
+                ) : null}
+                {short ? (
+                  <Pressable
+                    onPress={() => setValues((all) => ({ ...all, [cat.id]: minorToInput(fixed.get(cat.id)!) }))}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={s.use}>
+                    <Text style={[s.useText, { color: c.action }]}>{t.budgets.useFixed(money(fixed.get(cat.id)!, cur))}</Text>
+                  </Pressable>
+                ) : null}
               </View>
               <TextInput
                 value={values[cat.id]}
@@ -116,6 +137,8 @@ const s = StyleSheet.create({
   body: { flex: 1 },
   name: { ...type.body },
   meta: { ...type.caption },
+  use: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  useText: { ...type.caption, fontWeight: '700' },
   input: { ...type.amount, fontSize: 18, width: 110, minHeight: 44, borderRadius: radius.tile, paddingHorizontal: space[3] },
   foot: { marginHorizontal: space[5], marginTop: space[4], gap: space[1] },
   total: { ...type.body, fontWeight: '700' },
